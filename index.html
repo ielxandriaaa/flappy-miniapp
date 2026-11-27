@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Flappy Bird - Telegram Mini App</title>
+  <!-- Telegram Web App SDK Resmi -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <!-- Google Fonts untuk nuansa game retro/arcade yang tajam -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #1e293b;
+      font-family: 'Fredoka', -apple-system, BlinkMacSystemFont, sans-serif;
+      touch-action: manipulation;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* HUD Atas (Nama Pemain & High Score) */
+    .hud-top {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .badge {
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      color: #ffffff;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Skor Besar di Tengah Atas */
+    #current-score {
+      position: absolute;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 56px;
+      font-weight: 700;
+      color: #ffffff;
+      text-shadow: 
+        -2px -2px 0 #1e293b,  
+         2px -2px 0 #1e293b,
+        -2px  2px 0 #1e293b,
+         2px  2px 0 #1e293b,
+         0px  5px 0 #1e293b;
+      pointer-events: none;
+      z-index: 10;
+      transition: transform 0.1s ease-out;
+    }
+
+    #current-score.pop {
+      transform: translateX(-50%) scale(1.25);
+    }
+
+    /* Overlay Menu Mulai & Game Over */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.35);
+      z-index: 20;
+      padding: 24px;
+      transition: opacity 0.25s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .card {
+      background: #fefce8;
+      border: 4px solid #422006;
+      border-radius: 24px;
+      padding: 24px;
+      width: 100%;
+      max-width: 320px;
+      text-align: center;
+      box-shadow: 0 10px 0 #422006, 0 20px 25px rgba(0, 0, 0, 0.35);
+      animation: floatCard 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    @keyframes floatCard {
+      from { transform: scale(0.85); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .title {
+      font-size: 32px;
+      font-weight: 700;
+      color: #ea580c;
+      text-shadow: 0 2px 0 #422006;
+      margin-bottom: 8px;
+      letter-spacing: 0.5px;
+    }
+
+    .subtitle {
+      font-size: 15px;
+      color: #713f12;
+      margin-bottom: 20px;
+      line-height: 1.4;
+    }
+
+    .score-board {
+      display: flex;
+      justify-content: space-around;
+      background: #fef08a;
+      border: 3px solid #ca8a04;
+      border-radius: 16px;
+      padding: 14px 10px;
+      margin-bottom: 20px;
+    }
+
+    .score-item span {
+      display: block;
+      font-size: 12px;
+      text-transform: uppercase;
+      color: #854d0e;
+      margin-bottom: 4px;
+    }
+
+    .score-item strong {
+      font-size: 28px;
+      color: #422006;
+    }
+
+    .new-record-badge {
+      display: inline-block;
+      background: #ef4444;
+      color: white;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      animation: pulse 1s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+
+    /* Tombol Bergaya Arcade */
+    .btn {
+      width: 100%;
+      padding: 14px 20px;
+      border-radius: 16px;
+      font-family: inherit;
+      font-size: 17px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 3px solid #1e293b;
+      transition: transform 0.1s, box-shadow 0.1s;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 0px 0 #1e293b !important;
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #4ade80 0%, #22c55e 100%);
+      color: #052e16;
+      box-shadow: 0 5px 0 #15803d;
+      margin-bottom: 12px;
+    }
+
+    .btn-telegram {
+      background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+      color: #ffffff;
+      box-shadow: 0 5px 0 #0369a1;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+    }
+
+    /* Notifikasi Toast Pengganti Alert */
+    #toast {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: rgba(15, 23, 42, 0.9);
+      color: #ffffff;
+      padding: 12px 20px;
+      border-radius: 14px;
+      font-size: 14px;
+      text-align: center;
+      z-index: 50;
+      transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      max-width: 85%;
+      box-shadow: 0 10px 15px rgba(0, 0, 0, 0.3);
+    }
+
+    #toast.show {
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .tap-hint {
+      margin-top: 16px;
+      color: #ffffff;
+      font-size: 18px;
+      font-weight: 700;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.6);
+      animation: bounceHint 1.2s infinite;
+    }
+
+    @keyframes bounceHint {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="game-container">
+    <!-- Canvas Utama -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD Atas -->
+    <div class="hud-top">
+      <div class="badge" id="player-badge">
+        <span>🐦</span>
+        <span id="player-name">Pemain</span>
+      </div>
+      <div class="badge">
+        <span>🏆</span>
+        <span id="hud-highscore">0</span>
+      </div>
+    </div>
+
+    <!-- Skor Berjalan -->
+    <div id="current-score" style="display: none;">0</div>
+
+    <!-- Layar Awal (Start Screen) -->
+    <div id="start-screen" class="overlay">
+      <div class="card">
+        <div class="title">FLAPPY BIRD</div>
+        <div class="subtitle">Tap layar untuk mengepakkan sayap dan lewati celah pipa hijau!</div>
+        <button id="btn-start" class="btn btn-primary">▶ MULAI MAIN</button>
+      </div>
+      <div class="tap-hint">👆 Tap di mana saja untuk terbang</div>
+    </div>
+
+    <!-- Layar Game Over -->
+    <div id="gameover-screen" class="overlay hidden">
+      <div class="card">
+        <div id="new-record" class="new-record-badge" style="display: none;">✨ REKOR BARU! ✨</div>
+        <div class="title" style="color: #dc2626;">GAME OVER</div>
+        
+        <div class="score-board">
+          <div class="score-item">
+            <span>Skor</span>
+            <strong id="final-score">0</strong>
+          </div>
+          <div class="score-item">
+            <span>Terbaik</span>
+            <strong id="final-highscore">0</strong>
+          </div>
+        </div>
+
+        <button id="btn-restart" class="btn btn-primary">🔄 MAIN LAGI</button>
+        <button id="btn-send-score" class="btn btn-telegram">✈️ KIRIM SKOR KE BOT</button>
+      </div>
+    </div>
+
+    <!-- Toast Notifikasi -->
+    <div id="toast">Pesan notifikasi</div>
+  </div>
+
+  <script>
+    /**
+     * ==========================================
+     * 1. INISIALISASI TELEGRAM WEB APP SDK
+     * ==========================================
+     */
+    const tg = window.Telegram?.WebApp;
+    let isTelegramEnv = false;
+    let playerName = 'Pemain Tamu';
+
+    function initTelegram() {
+      if (tg && tg.initData !== undefined) {
+        // Memberi tahu Telegram bahwa Web App sudah siap dirender
+        tg.ready();
+        // Memperluas tampilan mini app hingga layar penuh
+        tg.expand();
+
+        // Mengatur warna header agar menyatu dengan langit game
+        if (tg.setHeaderColor) {
+          tg.setHeaderColor('#38bdf8');
+        }
+
+        // Mengambil data pengguna jika dibuka di dalam aplikasi Telegram
+        const user = tg.initDataUnsafe?.user;
+        if (user) {
+          isTelegramEnv = true;
+          playerName = user.first_name + (user.last_name ? ` ${user.last_name}` : '');
+        }
+      }
+      document.getElementById('player-name').textContent = playerName;
+    }
+
+    // Helper Getaran Haptic Telegram
+    function triggerHaptic(type) {
+      try {
+        if (!tg?.HapticFeedback) return;
+        if (type === 'flap') {
+          tg.HapticFeedback.impactOccurred('light');
+        } else if (type === 'score') {
+          tg.HapticFeedback.notificationOccurred('success');
+        } else if (type === 'crash') {
+          tg.HapticFeedback.notificationOccurred('error');
+        }
+      } catch (e) {
+        // Abaikan jika perangkat tidak mendukung haptic
+      }
+    }
+
+    // Helper Notifikasi Toast (Pengganti alert)
+    let toastTimeout;
+    function showToast(message) {
+      const toastEl = document.getElementById('toast');
+      toastEl.textContent = message;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toastEl.classList.remove('show');
+      }, 3000);
+    }
+
+    /**
+     * ==========================================
+     * 2. SETUP CANVAS & VARIABEL GAME
+     * ==========================================
+     */
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Elemen UI
+    const startScreen = document.getElementById('start-screen');
+    const gameOverScreen = document.getElementById('gameover-screen');
+    const currentScoreEl = document.getElementById('current-score');
+    const hudHighscoreEl = document.getElementById('hud-highscore');
+    const finalScoreEl = document.getElementById('final-score');
+    const finalHighscoreEl = document.getElementById('final-highscore');
+    const newRecordEl = document.getElementById('new-record');
+
+    // State Permainan
+    let gameState = 'START'; // 'START', 'PLAYING', 'GAMEOVER'
+    let score = 0;
+    let highScore = parseInt(localStorage.getItem('tg_flappy_highscore') || '0', 10);
+    hudHighscoreEl.textContent = highScore;
+
+    // Variabel Ukuran Responsif
+    let width = 0;
+    let height = 0;
+    const groundHeight = 90;
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      width = window.innerWidth;
+      height = window.innerHeight;
+      
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.scale(dpr, dpr);
+
+      // Pastikan posisi burung tetap proporsional saat layar berubah ukuran
+      if (gameState === 'START') {
+        bird.x = width * 0.28;
+        bird.y = (height - groundHeight) * 0.45;
+      }
+    }
+
+    /**
+     * ==========================================
+     * 3. OBJEK GAME (BURUNG, PIPA, AWAN, TANAH)
+     * ==========================================
+     */
+    const bird = {
+      x: 100,
+      y: 250,
+      radius: 17,
+      velocity: 0,
+      gravity: 0.42,
+      jumpStrength: -7.4,
+      rotation: 0,
+      wingAngle: 0,
+      wingSpeed: 0.25,
+
+      reset() {
+        this.x = Math.min(width * 0.28, 130);
+        this.y = (height - groundHeight) * 0.45;
+        this.velocity = 0;
+        this.rotation = 0;
+      },
+
+      flap() {
+        this.velocity = this.jumpStrength;
+        this.wingAngle = 0.8;
+        triggerHaptic('flap');
+      },
+
+      update() {
+        if (gameState === 'START') {
+          // Gerakan mengambang halus di layar awal
+          this.y = (height - groundHeight) * 0.45 + Math.sin(Date.now() / 220) * 8;
+          this.wingAngle += 0.15;
+          return;
+        }
+
+        if (gameState === 'PLAYING') {
+          this.velocity += this.gravity;
+          this.y += this.velocity;
+
+          // Animasi kepakan sayap lebih cepat saat naik
+          this.wingAngle += this.velocity < 0 ? 0.35 : 0.15;
+
+          // Rotasi moncong burung berdasarkan kecepatan vertikal
+          if (this.velocity < 0) {
+            this.rotation = -25 * (Math.PI / 180);
+          } else {
+            this.rotation = Math.min(Math.PI / 2.2, (this.velocity / 10) * (Math.PI / 2.2));
+          }
+
+          // Cek tabrakan langit-langit
+          if (this.y - this.radius < 0) {
+            this.y = this.radius;
+            this.velocity = 0;
+          }
+
+          // Cek tabrakan tanah
+          if (this.y + this.radius >= height - groundHeight) {
+            this.y = height - groundHeight - this.radius;
+            endGame();
+          }
+        }
+      },
+
+      draw() {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.rotation);
+
+        // Badan Burung (Kuning Cerah)
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+        ctx.fillStyle = '#facc15';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#422006';
+        ctx.stroke();
+
+        // Perut (Oranye Muda)
+        ctx.beginPath();
+        ctx.arc(-2, 5, this.radius * 0.65, 0, Math.PI);
+        ctx.fillStyle = '#fef08a';
+        ctx.fill();
+
+        // Mata Putih
+        ctx.beginPath();
+        ctx.arc(7, -5, 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#422006';
+        ctx.stroke();
+
+        // Pupil Mata
+        ctx.beginPath();
+        ctx.arc(9, -5, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+
+        // Paruh (Oranye Kemerahan)
+        ctx.beginPath();
+        ctx.moveTo(12, -1);
+        ctx.lineTo(23, 3);
+        ctx.lineTo(12, 7);
+        ctx.closePath();
+        ctx.fillStyle = '#f97316';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#422006';
+        ctx.stroke();
+
+        // Sayap Animasi Kepak
+        const wingOffset = Math.sin(this.wingAngle) * 5;
+        ctx.beginPath();
+        ctx.ellipse(-5, 2 + wingOffset, 9, 6, -0.2, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#422006';
+        ctx.stroke();
+
+        ctx.restore();
+      }
+    };
+
+    // Manajemen Pipa
+    const pipes = [];
+    const pipeWidth = 64;
+    const pipeGap = 148; // Celah nyaman untuk layar sentuh
+    const pipeSpeed = 2.7;
+    let frameCount = 0;
+
+    function spawnPipe() {
+      const minTopHeight = 70;
+      const maxTopHeight = height - groundHeight - pipeGap - minTopHeight;
+      const topHeight = Math.floor(Math.random() * (maxTopHeight - minTopHeight + 1)) + minTopHeight;
+
+      pipes.push({
+        x: width + 20,
+        topHeight: topHeight,
+        bottomY: topHeight + pipeGap,
+        passed: false
+      });
+    }
+
+    function updatePipes() {
+      if (gameState !== 'PLAYING') return;
+
+      frameCount++;
+      // Munculkan pipa setiap ~105 frame
+      if (frameCount % 105 === 0) {
+        spawnPipe();
+      }
+
+      for (let i = pipes.length - 1; i >= 0; i--) {
+        const p = pipes[i];
+        p.x -= pipeSpeed;
+
+        // Deteksi Tabrakan (dengan sedikit toleransi hitbox agar terasa adil)
+        const hitMargin = 3;
+        const birdLeft = bird.x - bird.radius + hitMargin;
+        const birdRight = bird.x + bird.radius - hitMargin;
+        const birdTop = bird.y - bird.radius + hitMargin;
+        const birdBottom = bird.y + bird.radius - hitMargin;
+
+        const pipeLeft = p.x;
+        const pipeRight = p.x + pipeWidth;
+
+        if (birdRight > pipeLeft && birdLeft < pipeRight) {
+          if (birdTop < p.topHeight || birdBottom > p.bottomY) {
+            endGame();
+            return;
+          }
+        }
+
+        // Tambah Skor saat berhasil melewati tengah pipa
+        if (!p.passed && p.x + pipeWidth / 2 < bird.x) {
+          p.passed = true;
+          incrementScore();
+        }
+
+        // Hapus pipa yang sudah keluar layar kiri
+        if (p.x + pipeWidth < -20) {
+          pipes.splice(i, 1);
+        }
+      }
+    }
+
+    function drawSinglePipe(x, y, w, h, isTop) {
+      // Gradien batang pipa hijau bertekstur
+      const grad = ctx.createLinearGradient(x, 0, x + w, 0);
+      grad.addColorStop(0, '#15803d');
+      grad.addColorStop(0.25, '#4ade80');
+      grad.addColorStop(0.55, '#22c55e');
+      grad.addColorStop(1, '#14532d');
+
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, w, h);
+
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#052e16';
+      ctx.strokeRect(x, y, w, h);
+
+      // Bibir / Kepala Pipa
+      const capHeight = 26;
+      const capOverhang = 5;
+      const capY = isTop ? y + h - capHeight : y;
+
+      ctx.fillStyle = grad;
+      ctx.fillRect(x - capOverhang, capY, w + capOverhang * 2, capHeight);
+      ctx.strokeRect(x - capOverhang, capY, w + capOverhang * 2, capHeight);
+
+      // Kilauan cahaya vertikal pada pipa
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.fillRect(x + 8, y, 6, h);
+    }
+
+    function drawPipes() {
+      pipes.forEach(p => {
+        // Pipa Atas
+        drawSinglePipe(p.x, 0, pipeWidth, p.topHeight, true);
+        // Pipa Bawah
+        const bottomHeight = height - groundHeight - p.bottomY;
+        drawSinglePipe(p.x, p.bottomY, pipeWidth, bottomHeight, false);
+      });
+    }
+
+    // Awan Latar Belakang
+    const clouds = [
+      { x: 60, y: 90, scale: 1, speed: 0.35 },
+      { x: 240, y: 150, scale: 0.8, speed: 0.25 },
+      { x: 420, y: 75, scale: 1.15, speed: 0.45 }
+    ];
+
+    function drawBackground() {
+      // Langit Gradien Cerah
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, height - groundHeight);
+      skyGrad.addColorStop(0, '#38bdf8');
+      skyGrad.addColorStop(0.65, '#bae6fd');
+      skyGrad.addColorStop(1, '#e0f2fe');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, width, height - groundHeight);
+
+      // Gambar & Gerakkan Awan
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      clouds.forEach(c => {
+        if (gameState !== 'GAMEOVER') {
+          c.x -= c.speed;
+          if (c.x < -120) c.x = width + 80;
+        }
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.scale(c.scale, c.scale);
+        ctx.beginPath();
+        ctx.arc(0, 0, 24, 0, Math.PI * 2);
+        ctx.arc(22, -6, 28, 0, Math.PI * 2);
+        ctx.arc(46, 0, 22, 0, Math.PI * 2);
+        ctx.arc(22, 8, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Siluet Bukit / Kota Jauh
+      ctx.fillStyle = '#7dd3fc';
+      for (let x = 0; x < width + 100; x += 90) {
+        ctx.beginPath();
+        ctx.arc(x, height - groundHeight, 65, Math.PI, 0);
+        ctx.fill();
+      }
+    }
+
+    // Tanah & Rumput Bergerak
+    let groundOffset = 0;
+    function drawGround() {
+      const groundY = height - groundHeight;
+
+      if (gameState !== 'GAMEOVER') {
+        groundOffset = (groundOffset + pipeSpeed) % 32;
+      }
+
+      // Lapisan Tanah Cokelat
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(0, groundY, width, groundHeight);
+
+      // Lapisan Rumput Hijau di Atas Tanah
+      ctx.fillStyle = '#65a30d';
+      ctx.fillRect(0, groundY, width, 18);
+
+      // Garis Border Rumput
+      ctx.fillStyle = '#365314';
+      ctx.fillRect(0, groundY, width, 3);
+      ctx.fillRect(0, groundY + 18, width, 3);
+
+      // Pola Garis Diagonal pada Rumput
+      ctx.fillStyle = '#84cc16';
+      for (let x = -groundOffset; x < width + 32; x += 32) {
+        ctx.beginPath();
+        ctx.moveTo(x, groundY + 3);
+        ctx.lineTo(x + 14, groundY + 3);
+        ctx.lineTo(x + 6, groundY + 18);
+        ctx.lineTo(x - 8, groundY + 18);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    /**
+     * ==========================================
+     * 4. LOGIKA ALUR PERMAINAN & SKOR
+     * ==========================================
+     */
+    function startGame() {
+      gameState = 'PLAYING';
+      score = 0;
+      frameCount = 0;
+      pipes.length = 0;
+      bird.reset();
+      bird.flap();
+
+      currentScoreEl.textContent = '0';
+      currentScoreEl.style.display = 'block';
+      startScreen.classList.add('hidden');
+      gameOverScreen.classList.add('hidden');
+      newRecordEl.style.display = 'none';
+    }
+
+    function incrementScore() {
+      score++;
+      currentScoreEl.textContent = score;
+      triggerHaptic('score');
+
+      // Animasi membesar singkat pada teks skor
+      currentScoreEl.classList.add('pop');
+      setTimeout(() => currentScoreEl.classList.remove('pop'), 120);
+    }
+
+    function endGame() {
+      if (gameState === 'GAMEOVER') return;
+      gameState = 'GAMEOVER';
+      triggerHaptic('crash');
+
+      let isNewRecord = false;
+      if (score > highScore) {
+        highScore = score;
+        localStorage.setItem('tg_flappy_highscore', highScore.toString());
+        hudHighscoreEl.textContent = highScore;
+        isNewRecord = true;
+      }
+
+      finalScoreEl.textContent = score;
+      finalHighscoreEl.textContent = highScore;
+      newRecordEl.style.display = isNewRecord ? 'inline-block' : 'none';
+      currentScoreEl.style.display = 'none';
+
+      // Tampilkan layar Game Over dengan sedikit jeda agar tabrakan terlihat jelas
+      setTimeout(() => {
+        gameOverScreen.classList.remove('hidden');
+      }, 280);
+    }
+
+    // Kirim Skor Kembali ke Bot Telegram
+    function sendScoreToBot() {
+      const payload = JSON.stringify({
+        game: 'flappy_bird',
+        score: score,
+        high_score: highScore,
+        timestamp: Date.now()
+      });
+
+      if (tg && tg.initData && tg.initData.length > 0) {
+        try {
+          // Mengirim data ke bot dan otomatis menutup Mini App
+          tg.sendData(payload);
+        } catch (err) {
+          showToast('Gagal mengirim data ke bot: ' + err.message);
+        }
+      } else {
+        // Fallback jika dibuka di browser biasa (bukan dari tombol keyboard Telegram)
+        showToast(`Mode Preview Browser: Skor ${score} siap dikirim (${payload})`);
+      }
+    }
+
+    /**
+     * ==========================================
+     * 5. INPUT KONTROL (SENTUH, KLIK, KEYBOARD)
+     * ==========================================
+     */
+    function handleTapInput(e) {
+      // Abaikan jika user menekan tombol UI
+      if (e.target.closest('button')) return;
+
+      if (gameState === 'START') {
+        startGame();
+      } else if (gameState === 'PLAYING') {
+        bird.flap();
+      }
+    }
+
+    // Pointerdown merespons instan baik di layar sentuh mobile maupun klik mouse
+    window.addEventListener('pointerdown', handleTapInput);
+
+    // Dukungan tombol Spasi / Panah Atas untuk desktop
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'ArrowUp') {
+        e.preventDefault();
+        if (gameState === 'START') {
+          startGame();
+        } else if (gameState === 'PLAYING') {
+          bird.flap();
+        }
+      }
+    });
+
+    document.getElementById('btn-start').addEventListener('click', startGame);
+    document.getElementById('btn-restart').addEventListener('click', startGame);
+    document.getElementById('btn-send-score').addEventListener('click', sendScoreToBot);
+
+    /**
+     * ==========================================
+     * 6. GAME LOOP UTAMA
+     * ==========================================
+     */
+    function gameLoop() {
+      ctx.clearRect(0, 0, width, height);
+
+      drawBackground();
+      updatePipes();
+      drawPipes();
+      drawGround();
+      bird.update();
+      bird.draw();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // Jalankan inisialisasi saat halaman dimuat
+    window.addEventListener('resize', resizeCanvas);
+    window.onload = function () {
+      initTelegram();
+      resizeCanvas();
+      bird.reset();
+      gameLoop();
+    };
+  </script>
+</body>
+</html>
